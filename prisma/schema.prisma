@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User & Auth
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  role          String    @default("STUDENT") // Enum: ADMIN, FACULTY, COORDINATOR, STUDENT
+  image         String?
+  
+  studentProfile StudentProfile?
+  facultyProfile FacultyProfile?
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  accounts      Account[]
+  sessions      Session[]
+}
+
+// NextAuth models
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String?
+  access_token       String?
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String?
+  session_state      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Profiles
+model StudentProfile {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  skillMetrics  String    @default("{}") // JSON
+  matchHistory  String?   // JSON
+  
+  submissions   Submission[]
+  participations HackathonParticipant[]
+  battleMatches1 BattleMatch[] @relation("Player1")
+  battleMatches2 BattleMatch[] @relation("Player2")
+}
+
+model FacultyProfile {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department    String?
+}
+
+// Question Bank
+model Question {
+  id            String    @id @default(cuid())
+  title         String
+  description   String
+  type          String    // Enum: SNIPPET, BUG_FIX, PROBLEM
+  difficulty    String    // Enum: EASY, MEDIUM, HARD
+  tags          String
+  timeLimit     Int       @default(300)
+  points        Int       @default(10)
+  
+  testCases     String    // JSON
+  constraints   String?   // JSON
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  submissions   Submission[]
+  
+  hackathonStages HackathonStageQuestion[]
+  battlePools     BattlePoolQuestion[]
+}
+
+// Submissions & Evaluation
+model Submission {
+  id            String    @id @default(cuid())
+  studentId     String
+  student       StudentProfile @relation(fields: [studentId], references: [id])
+  questionId    String
+  question      Question  @relation(fields: [questionId], references: [id])
+  
+  code          String
+  language      String    @default("javascript")
+  status        String    @default("PENDING") // Enum: PENDING, PASSED, FAILED, ERROR
+  score         Int?
+  executionTime Int?
+  errorLog      String?
+  
+  hackathonId   String?
+  battleMatchId String?
+  
+  createdAt     DateTime @default(now())
+}
+
+// Hackathon Module
+model Hackathon {
+  id            String    @id @default(cuid())
+  title         String
+  description   String?
+  startTime     DateTime
+  endTime       DateTime
+  status        String    @default("DRAFT")
+  
+  coordinatorId String?
+  
+  stages        HackathonStage[]
+  participants  HackathonParticipant[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model HackathonStage {
+  id            String    @id @default(cuid())
+  hackathonId   String
+  hackathon     Hackathon @relation(fields: [hackathonId], references: [id])
+  title         String
+  order         Int
+  
+  questions     HackathonStageQuestion[]
+}
+
+model HackathonStageQuestion {
+  id            String    @id @default(cuid())
+  stageId       String
+  stage         HackathonStage @relation(fields: [stageId], references: [id])
+  questionId    String
+  question      Question       @relation(fields: [questionId], references: [id])
+}
+
+model HackathonParticipant {
+  id            String    @id @default(cuid())
+  hackathonId   String
+  hackathon     Hackathon @relation(fields: [hackathonId], references: [id])
+  studentId     String
+  student       StudentProfile @relation(fields: [studentId], references: [id])
+}
+
+// Battle Arena Module
+model BattlePool {
+  id            String    @id @default(cuid())
+  name          String
+  difficulty    String
+  description   String?
+  
+  questions     BattlePoolQuestion[]
+  matches       BattleMatch[]
+}
+
+model BattlePoolQuestion {
+  id            String    @id @default(cuid())
+  poolId        String
+  pool          BattlePool @relation(fields: [poolId], references: [id])
+  questionId    String
+  question      Question   @relation(fields: [questionId], references: [id])
+}
+
+model BattleMatch {
+  id            String    @id @default(cuid())
+  poolId        String
+  pool          BattlePool @relation(fields: [poolId], references: [id])
+  
+  player1Id     String
+  player1       StudentProfile @relation("Player1", fields: [player1Id], references: [id])
+  player2Id     String?
+  player2       StudentProfile? @relation("Player2", fields: [player2Id], references: [id])
+  
+  status        String    @default("WAITING")
+  winnerId      String?
+  
+  startTime     DateTime?
+  endTime       DateTime?
+  
+  createdAt     DateTime @default(now())
+}
